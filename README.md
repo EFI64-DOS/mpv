@@ -55,4 +55,7 @@ Publish that archive on the `packages/mpv-0.42` branch and pin its commit and
 digest in both `system/packages.json` and `epkg/index.txt`. Setup downloads
 the same epkg archive only when MPV is selected; the installer ISO contains
 no MPV binary. `tools/source_archive.py` exports matching upstream source,
-patches and build scripts for the published binary package.
+patches and build scripts for the published binary package. The
+[package archive](https://github.com/EFI64-DOS/mpv/tree/packages/mpv-0.42)
+and [complete corresponding source archive](https://github.com/EFI64-DOS/mpv/tree/sources/mpv-0.42)
+are pinned on separate branches so recursive source checkouts stay small.
