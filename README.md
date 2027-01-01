@@ -45,3 +45,14 @@ audio output yet, so hardware video acceleration and sound cannot be used.
 MPV's other video outputs and options remain in the source. Upstream license
 texts are in `upstream/`; libraries carry their own licenses in their source
 trees. MPV is not part of the default system image.
+
+For the optional epkg package, build with
+`EFI64DOS_MPV_BUILD_TYPE=release EFI64DOS_MPV_BUILD_DIR=/private/tmp/efi64dos-mpv-release ./mpv/build.sh`.
+Release mode omits compiler debug information but does not strip the linked
+program or disable MPV options. `tools/package.py` stages the executable,
+Fontconfig configuration, Noto Sans and license notices into one ustar archive.
+Publish that archive on the `packages/mpv-0.42` branch and pin its commit and
+digest in both `system/packages.json` and `epkg/index.txt`. Setup downloads
+the same epkg archive only when MPV is selected; the installer ISO contains
+no MPV binary. `tools/source_archive.py` exports matching upstream source,
+patches and build scripts for the published binary package.

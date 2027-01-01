@@ -5,6 +5,8 @@ set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 work=${EFI64DOS_MPV_BUILD_DIR:-/private/tmp/efi64dos-mpv-port}
+build_type=${EFI64DOS_MPV_BUILD_TYPE:-debugoptimized}
+case "$build_type" in debug|debugoptimized|release) ;; *) echo "Invalid EFI64DOS_MPV_BUILD_TYPE" >&2; exit 1;; esac
 stage="$work/stage"
 meson="$root/meson/upstream/meson.py"
 export EFI64DOS_LINUX_RUNTIME=${EFI64DOS_LINUX_RUNTIME:-"$root/cmake-build-debug/linux-ports/linuxmusl"}
@@ -50,11 +52,11 @@ build_meson() {
     if [ ! -f "$output/build.ninja" ]; then
         python3 "$meson" setup "$output" "$root/$name/upstream" \
             --cross-file "$cross" --prefix "$stage" --libdir lib \
-            -Ddefault_library=static "$@"
+            -Ddefault_library=static -Dbuildtype="$build_type" "$@"
     else
         python3 "$meson" setup --reconfigure "$output" "$root/$name/upstream" \
             --cross-file "$cross" --prefix "$stage" --libdir lib \
-            -Ddefault_library=static "$@"
+            -Ddefault_library=static -Dbuildtype="$build_type" "$@"
     fi
     python3 "$meson" compile -C "$output" -j4
     python3 "$meson" install -C "$output"
@@ -68,13 +70,15 @@ fi
 mkdir -p "$work/ffmpeg-build"
 ln -sfn "$root/mpv/tools/linux-cc" "$work/linux-cc"
 if [ ! -f "$work/ffmpeg-build/ffbuild/config.mak" ]; then
+    ffmpeg_debug=--enable-debug
+    [ "$build_type" != release ] || ffmpeg_debug=--disable-debug
     (cd "$work/ffmpeg-build" && "$work/ffmpeg-src/configure" \
         --enable-cross-compile --arch=x86_64 --target-os=linux \
         --cc="$work/linux-cc" --ld="$work/linux-cc" \
         --ar=/opt/homebrew/opt/llvm/bin/llvm-ar \
         --ranlib=/opt/homebrew/opt/llvm/bin/llvm-ranlib \
         --pkg-config=/bin/false --enable-gpl --enable-version3 \
-        --disable-shared --enable-static --disable-stripping --prefix="$stage")
+        --disable-shared --enable-static --disable-stripping "$ffmpeg_debug" --prefix="$stage")
 fi
 make -C "$work/ffmpeg-build" -j4
 make -C "$work/ffmpeg-build" install-libs install-headers
@@ -96,6 +100,7 @@ if [ ! -f "$work/expat-build/build.ninja" ]; then
         -DCMAKE_AR=/opt/homebrew/opt/llvm/bin/llvm-ar \
         -DCMAKE_RANLIB=/opt/homebrew/opt/llvm/bin/llvm-ranlib \
         -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+        -DCMAKE_BUILD_TYPE="$build_type" \
         -DEXPAT_SHARED_LIBS=OFF -DEXPAT_BUILD_TOOLS=OFF \
         -DEXPAT_BUILD_TESTS=OFF -DEXPAT_BUILD_EXAMPLES=OFF \
         -DCMAKE_INSTALL_PREFIX="$stage"
@@ -106,6 +111,7 @@ if [ ! -f "$work/fontconfig-build/build.ninja" ]; then
     python3 "$meson" setup "$work/fontconfig-build" "$root/fontconfig/upstream" \
         --cross-file "$cross" --prefix /usr --sysconfdir /etc \
         --localstatedir /var --libdir lib64 -Ddefault_library=static \
+        -Dbuildtype="$build_type" \
         -Ddoc=disabled -Dnls=disabled -Dtests=disabled -Dtools=disabled \
         -Dcache-build=disabled -Dwoff=disabled -Dwoff2=disabled \
         -Dxml-backend=expat -Ddefault-fonts-dirs=/usr/share/fonts \
