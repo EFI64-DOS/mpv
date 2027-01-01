@@ -3,9 +3,9 @@
 `build.sh` cross-builds upstream MPV 0.42 for EFI64-DOS's Linux x86-64 ELF
 personality, using the guest musl runtime. It builds unstripped static PIE
 `mpv`, static `libmpv`, and their FFmpeg, libass, libplacebo, HarfBuzz,
-FreeType and FriBidi dependencies. The build uses the upstream source trees
+FreeType, FriBidi, Fontconfig and Expat dependencies. The build uses the upstream source trees
 under the sibling `/<name>/upstream` directories. Build-time Jinja2,
-MarkupSafe, fast_float and Vulkan-Headers trees follow that layout too.
+MarkupSafe, fast_float, Vulkan-Headers and Google Fonts trees follow that layout too.
 
 Run from the workspace after building the Linux musl runtime and guest GCC
 C++ headers:
@@ -15,6 +15,11 @@ C++ headers:
 ```
 
 The output is `/private/tmp/efi64dos-mpv-port/mpv-build/mpv` by default.
+The same build directory contains `guest-root/etc/fonts/fonts.conf`,
+`guest-root/usr/share/fonts/NotoSans.ttf`, and the font's OFL license. Install
+these files at their matching guest paths with MPV so subtitles and the
+on-screen display can find a font. The font is from Google Fonts' Noto Sans
+source tree and is licensed under the SIL Open Font License 1.1.
 Set `EFI64DOS_MPV_BUILD_DIR` to change the scratch build directory. The
 script copies FFmpeg's source into a path without spaces because FFmpeg's
 out-of-tree configure cannot use a path containing spaces. It applies the
@@ -24,8 +29,10 @@ options and CLI behavior intact.
 
 QEMU validation on disposable disks confirmed `mpv --version`, decoding a
 PPM image with `--vo=null`, and displaying it with `--vo=edos`, all with exit
-status 0. Screen captures confirmed framebuffer output and restoration of
-the terminal after playback. An unstripped FFmpeg binary also generated a
+status 0. A further QEMU run with Fontconfig and Noto Sans showed the OSD
+over the video frame, with no font or rendering errors. Screen captures
+confirmed framebuffer output and restoration of the terminal after playback.
+An unstripped FFmpeg binary also generated a
 PPM frame in the guest. The current bootloader is
 needed for these large development binaries: an older installed bootloader
 provided only a 128 MiB kernel heap and OOM-killed the test process, while

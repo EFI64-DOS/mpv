@@ -53,7 +53,9 @@ static int preinit(struct vo *vo)
     p->height = var.yres;
     p->line_length = fix.line_length;
     p->bytes = (size_t)fix.line_length * var.yres;
-    p->fmt = var.red.offset == 16 ? IMGFMT_BGRA : IMGFMT_RGBA;
+    // The fourth framebuffer byte has no alpha channel.  Advertise an
+    // opaque RGB format so libass's software blender need not unpremultiply.
+    p->fmt = var.red.offset == 16 ? IMGFMT_BGR0 : IMGFMT_RGB0;
     p->pixels = mmap(NULL, p->bytes, PROT_READ | PROT_WRITE, MAP_SHARED, p->fd, 0);
     if (p->pixels == MAP_FAILED)
         p->pixels = NULL; // Regular /dev/fb0 writes remain available.

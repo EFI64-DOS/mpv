@@ -11,7 +11,7 @@ export EFI64DOS_LINUX_RUNTIME=${EFI64DOS_LINUX_RUNTIME:-"$root/cmake-build-debug
 export PKG_CONFIG_LIBDIR="$stage/lib/pkgconfig"
 unset PKG_CONFIG_PATH
 export PYTHONPATH="$root/jinja2/upstream/src:$root/markupsafe/upstream/src${PYTHONPATH:+:$PYTHONPATH}"
-for source in mpv ffmpeg freetype fribidi harfbuzz libass libplacebo meson fast_float vulkan-headers jinja2 markupsafe; do
+for source in mpv ffmpeg freetype fribidi harfbuzz libass libplacebo meson fast_float vulkan-headers jinja2 markupsafe expat fontconfig google-fonts; do
     test -d "$root/$source/upstream" || { echo "Missing $root/$source/upstream" >&2; exit 1; }
 done
 test -f "$EFI64DOS_LINUX_RUNTIME/lib/libc.a" || { echo "Build the Linux musl runtime first" >&2; exit 1; }
@@ -51,6 +51,10 @@ build_meson() {
         python3 "$meson" setup "$output" "$root/$name/upstream" \
             --cross-file "$cross" --prefix "$stage" --libdir lib \
             -Ddefault_library=static "$@"
+    else
+        python3 "$meson" setup --reconfigure "$output" "$root/$name/upstream" \
+            --cross-file "$cross" --prefix "$stage" --libdir lib \
+            -Ddefault_library=static "$@"
     fi
     python3 "$meson" compile -C "$output" -j4
     python3 "$meson" install -C "$output"
@@ -82,7 +86,53 @@ build_meson harfbuzz -Dglib=disabled -Dgobject=disabled -Dcairo=disabled \
     -Dfreetype=enabled -Dtests=disabled -Dutilities=disabled -Ddocs=disabled \
     -Dintrospection=disabled -Dsubset=disabled -Draster=disabled \
     -Dgpu=disabled -Dvector=disabled
-build_meson libass -Dfontconfig=disabled -Drequire-system-font-provider=false \
+
+# The on-screen display needs an actual font provider.  Keep Fontconfig's
+# runtime paths at /etc and /usr; stage its headers and archive for linking.
+if [ ! -f "$work/expat-build/build.ninja" ]; then
+    cmake -S "$root/expat/upstream/expat" -B "$work/expat-build" -G Ninja \
+        -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
+        -DCMAKE_C_COMPILER="$root/mpv/tools/linux-cc" \
+        -DCMAKE_AR=/opt/homebrew/opt/llvm/bin/llvm-ar \
+        -DCMAKE_RANLIB=/opt/homebrew/opt/llvm/bin/llvm-ranlib \
+        -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+        -DEXPAT_SHARED_LIBS=OFF -DEXPAT_BUILD_TOOLS=OFF \
+        -DEXPAT_BUILD_TESTS=OFF -DEXPAT_BUILD_EXAMPLES=OFF \
+        -DCMAKE_INSTALL_PREFIX="$stage"
+fi
+cmake --build "$work/expat-build" -j4
+cmake --install "$work/expat-build"
+if [ ! -f "$work/fontconfig-build/build.ninja" ]; then
+    python3 "$meson" setup "$work/fontconfig-build" "$root/fontconfig/upstream" \
+        --cross-file "$cross" --prefix /usr --sysconfdir /etc \
+        --localstatedir /var --libdir lib64 -Ddefault_library=static \
+        -Ddoc=disabled -Dnls=disabled -Dtests=disabled -Dtools=disabled \
+        -Dcache-build=disabled -Dwoff=disabled -Dwoff2=disabled \
+        -Dxml-backend=expat -Ddefault-fonts-dirs=/usr/share/fonts \
+        -Dadditional-fonts-dirs=no -Dcache-dir=/var/cache/fontconfig
+fi
+python3 "$meson" compile -C "$work/fontconfig-build" -j4
+DESTDIR="$work/fontconfig-dest" python3 "$meson" install -C "$work/fontconfig-build"
+mkdir -p "$stage/include/fontconfig" "$stage/share/fonts" \
+    "$stage/share/licenses/noto-sans" "$stage/lib/pkgconfig" \
+    "$work/guest-root/etc/fonts" "$work/guest-root/usr/share/fonts" \
+    "$work/guest-root/usr/share/licenses/noto-sans"
+cp "$work/fontconfig-dest/usr/include/fontconfig/"*.h "$stage/include/fontconfig/"
+cp "$work/fontconfig-dest/usr/lib64/libfontconfig.a" "$stage/lib/"
+sed -e "s@^prefix=/usr\$@prefix=$stage@" \
+    -e 's@^libdir=${prefix}/lib64$@libdir=${prefix}/lib@' \
+    "$work/fontconfig-dest/usr/lib64/pkgconfig/fontconfig.pc" \
+    > "$stage/lib/pkgconfig/fontconfig.pc"
+cp "$root/google-fonts/upstream/ofl/notosans/NotoSans[wdth,wght].ttf" \
+    "$stage/share/fonts/NotoSans.ttf"
+cp "$root/google-fonts/upstream/ofl/notosans/OFL.txt" \
+    "$stage/share/licenses/noto-sans/OFL.txt"
+cp "$work/fontconfig-dest/etc/fonts/fonts.conf" "$work/guest-root/etc/fonts/"
+cp "$stage/share/fonts/NotoSans.ttf" "$work/guest-root/usr/share/fonts/"
+cp "$stage/share/licenses/noto-sans/OFL.txt" \
+    "$work/guest-root/usr/share/licenses/noto-sans/"
+
+build_meson libass -Dfontconfig=enabled -Drequire-system-font-provider=true \
     -Dtest=disabled -Dcompare=disabled -Dprofile=disabled \
     -Dfuzz=disabled -Dcheckasm=disabled
 
@@ -104,6 +154,14 @@ else
     git -C "$root/mpv/upstream" apply "$root/mpv/patches/mpv-edos.patch"
 fi
 cp "$root/mpv/port/vo_edos.c" "$root/mpv/upstream/video/out/vo_edos.c"
+# Meson caches pkg-config dependencies.  A previous build made before
+# Fontconfig was enabled in libass cannot acquire those archives by a normal
+# reconfigure, so regenerate that scratch build once.
+if [ -f "$work/mpv-build/build.ninja" ] &&
+   ! grep -q "$stage/lib/libfontconfig.a" "$work/mpv-build/build.ninja"; then
+    rm -rf "$work/mpv-build"
+fi
 build_meson mpv -Dlibmpv=true -Dcplayer=true \
     "-Dc_args=-I$work/sdk-headers"
 echo "MPV: $work/mpv-build/mpv"
+echo "Guest font files: $work/guest-root"
