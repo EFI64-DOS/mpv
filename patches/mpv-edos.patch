@@ -1,0 +1,32 @@
+diff --git a/meson.build b/meson.build
+index 656d156d0a..969231c602 100644
+--- a/meson.build
++++ b/meson.build
+@@ -255,6 +255,7 @@ sources = files(
+     'video/out/vo.c',
+     'video/out/vo_gpu.c',
+     'video/out/vo_image.c',
++    'video/out/vo_edos.c',
+     'video/out/vo_lavc.c',
+     'video/out/vo_libmpv.c',
+     'video/out/vo_null.c',
+diff --git a/video/out/vo.c b/video/out/vo.c
+index 5ca16ce0e7..e1432651a0 100644
+--- a/video/out/vo.c
++++ b/video/out/vo.c
+@@ -55,6 +55,7 @@ extern const struct vo_driver video_out_gpu_next;
+ extern const struct vo_driver video_out_libmpv;
+ extern const struct vo_driver video_out_null;
+ extern const struct vo_driver video_out_image;
++extern const struct vo_driver video_out_edos;
+ extern const struct vo_driver video_out_lavc;
+ extern const struct vo_driver video_out_caca;
+ extern const struct vo_driver video_out_drm;
+@@ -101,6 +102,7 @@ static const struct vo_driver *const video_out_drivers[] =
+     &video_out_x11,
+ #endif
+     &video_out_libmpv,
++    &video_out_edos,
+     &video_out_null,
+ 
+     // should not be auto-selected

@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-or-later
+set -eu
+workspace=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+stdlib="$workspace/cmake-build-debug/gnu/gcc/runtime/stage/usr"
+export EFI64DOS_CLANG=/opt/homebrew/opt/llvm/bin/clang++
+for arg do
+    case $arg in
+        -c|-E|-S|-M|-MM)
+            exec "$(dirname -- "$0")/linux-cc" -nostdinc++ -isystem "$stdlib/include/c++" "$@"
+            ;;
+    esac
+done
+exec "$(dirname -- "$0")/linux-cc" -nostdinc++ -isystem "$stdlib/include/c++" \
+    -L"$stdlib/lib64" "$@" -lstdc++ -lgcc

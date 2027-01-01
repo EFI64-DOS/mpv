@@ -1,0 +1,18 @@
+diff --git a/src/convert.cc b/src/convert.cc
+index 52f122c..418dbe8 100644
+--- a/src/convert.cc
++++ b/src/convert.cc
+@@ -75,6 +75,13 @@ struct has_std_from_chars_impl {
+ template <typename T>
+ constexpr bool has_std_from_chars = has_std_from_chars_impl<T>::value;
+ 
++#if defined(HAS_STD_FROM_CHARS_FP) && HAS_STD_FROM_CHARS_FP == 0
++template <>
++constexpr bool has_std_from_chars<float>  = false;
++template <>
++constexpr bool has_std_from_chars<double> = false;
++#endif
++
+ template <typename T, typename... Args>
+ static inline bool from_chars(pl_str str, T &n, Args ...args)
+ {

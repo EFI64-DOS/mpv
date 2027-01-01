@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-or-later
+# Cross-compile the Linux ELF personality against the guest musl sysroot.
+set -eu
+workspace=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+runtime=${EFI64DOS_LINUX_RUNTIME:-"$workspace/cmake-build-debug/linux-ports/linuxmusl"}
+sysroot="$runtime/installed"
+objects="$runtime/lib"
+compiler=${EFI64DOS_CLANG:-/opt/homebrew/opt/llvm/bin/clang}
+link=1
+for arg do
+    case $arg in
+        -c|-E|-S|-M|-MM) link=0 ;;
+    esac
+done
+if [ "$link" -eq 0 ]; then
+    exec "$compiler" --target=x86_64-linux-musl --sysroot="$sysroot" "$@"
+fi
+exec "$compiler" --target=x86_64-linux-musl --sysroot="$sysroot" -fuse-ld=lld \
+    -nostdlib -Wl,-pie,--no-dynamic-linker,-Bstatic "$objects/crt1.o" "$objects/crti.o" "$@" \
+    -L"$objects" "$objects/libc.a" "$objects/crtn.o"
